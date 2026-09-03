@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 3 (email/password auth hardening) tested end-to-end. Added /app/backend/tests/test_email_auth.py (25 new tests) covering bcrypt/index/mongo setup, owner+legacy admin login with httpOnly access_token+refresh_token cookies, /auth/me via cookie and Bearer JWT, /auth/refresh (success + 401 for missing/invalid/wrong-type token), logout cookie clearing, email lowercase normalization, registration cookies+duplicate handling, forgot-password (existing/unknown/invalid email, token row + 1h expiry, reset link in backend logs), reset-password (success, reuse 400, expired 400, invalid 400, short-password 422, login with new password), brute-force lockout via localhost:8001 (5x401 then 429, correct password also blocked while locked, successful login clears attempts). Full suite: 116 passed / 1 failed (117 total, includes previous 92 regression tests -> all still green). Frontend Playwright: /login (email form + Google btn + forgot link), invalid-login toast, admin login -> header-user-menu + httpOnly cookies, logout clears cookies, /forgot-password -> forgot-success, /reset-password?token= -> mismatch validation + reset-success -> login with new password, /register -> auto sign-in + duplicate 400 toast, /admin dashboard loads with real stats. Google OAuth regression verified via mongosh-created session (cookie + Bearer /auth/me = 200, logout removes session, subsequent /me = 401). All test data cleaned (DB now only holds the 2 admin accounts); owner password confirmed still Admin@Codevora2026.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/register", "issue": "No minimum password length: RegisterStudent.password has no Field(min_length=8), so a 3-char password ('123') is accepted with 200. Inconsistent with ResetPasswordRequest (min_length=8) and with the UI label 'min 8 chars'. Failing test: tests/test_email_auth.py::TestRegistration::test_short_password_422"},
+      {"endpoint": "POST /api/auth/login", "issue": "Brute-force counter never resets on window expiry: locked_until is overwritten on EVERY failed attempt and count is never reset, so after a 15-min lockout expires a single further failure re-locks the account immediately (1-strike instead of 5). Consider resetting count when the window has elapsed and adding a TTL index on login_attempts."},
+      {"endpoint": "POST /api/auth/login", "issue": "Lockout identifier uses request.client.host, which behind the k8s ingress is the proxy IP for all external users. Effectively the key becomes global-per-email, so an attacker can lock any known account out for 15 min (account-lockout DoS) and legitimate users share one bucket. Prefer X-Forwarded-For (first hop) plus a separate per-account counter with a softer policy."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Silent access-token refresh on app bootstrap", "issue": "REPRODUCED: api.js response interceptor skips refresh for any URL containing '/auth/', which includes '/auth/me'. AuthContext bootstraps the session with GET /auth/me; with an expired/invalid access_token cookie but a valid refresh_token cookie, the reload produced only two /auth/me calls, NO POST /auth/refresh, and the header showed signed-out state. So after 15 minutes the user is silently logged out despite a 7-day refresh token. Fix: exclude only /auth/refresh, /auth/login, /auth/register (and /auth/logout) instead of all /auth/ paths.", "affected_selectors": ["[data-testid=\"header-user-menu\"]"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_email_auth.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Narrow the api.js 401-refresh exclusion so /auth/me triggers the silent refresh (currently silent refresh never fires for the session bootstrap path -> users logged out after 15 min).",
+    "Add min_length=8 (and ideally a shared password validator) to RegisterStudent.password to match reset-password and the UI copy.",
+    "Reset the login_attempts counter after the lockout window (and add a TTL index); reconsider the ip:email key since the ingress collapses client IPs, enabling per-account lockout DoS."
+  ],
+  "critical_code_review_comments": [
+    "api.js: `!original.url?.includes('/auth/')` is too broad — it disables the refresh retry for /auth/me, which is the only call that establishes UI auth state on load.",
+    "server.py login(): `locked_until` is set on every failure regardless of count; combined with the never-reset `count` this makes post-lockout behaviour a single-strike lock.",
+    "server.py: no TTL/cleanup on login_attempts or password_reset_tokens; stale rows accumulate (observed leftovers before manual cleanup).",
+    "server.py is 891 lines — approaching the 700-line guideline; consider splitting auth/admin/public routers into modules."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_email_auth.py (new)",
+    "/app/backend/tests/backend_test.py (added class-scoped cleanup of TEST_student_* users left behind by previous iterations)"
+  ],
+  "success_rate": {"backend": "99% (116/117 pytest)", "frontend": "95% (all UI flows pass; silent-refresh integration fails)"},
+  "seed_data_creation": "Temporary users created and deleted during testing: test_reg_*, test_reset_*, test_lockout_*, test_uireset_*, test_uireg_*, test.user.* (google session). password_reset_tokens and login_attempts collections emptied afterwards. Final DB state: only admin@codevora.com and javedjunaid357@gmail.com users remain; owner login with Admin@Codevora2026 verified 200 after cleanup.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "Owner admin javedjunaid357@gmail.com / Admin@Codevora2026 (role=admin, verified). Legacy admin admin@codevora.com / Admin@Codevora2026 (verified).",
+  "context_for_next_testing_agent": "Run `cd /app/backend && python -m pytest tests/ -q` (117 tests; only TestRegistration::test_short_password_422 should fail until register enforces min 8 chars). Lockout tests must hit http://localhost:8001 (ingress collapses client IPs). test_email_auth.py cleans its own users/tokens via class fixtures. To retest silent refresh: log in via UI, replace the access_token cookie with a bogus value while keeping refresh_token, remove localStorage 'codevora_token', reload / and assert a POST /api/auth/refresh fires and header-user-menu stays visible.",
+  "rca_of_the_issue": "Silent refresh dead path: axios response interceptor in /app/frontend/src/lib/api.js filters out every request whose URL contains '/auth/'. AuthContext's session bootstrap is GET /api/auth/me, so its 401 never triggers POST /api/auth/refresh; the catch block clears the stored token and the UI renders as signed out even though the 7-day refresh cookie is valid. Backend /api/auth/refresh itself works correctly (verified: new access token issued, rotated cookie, rejects access token used as refresh)."
+}

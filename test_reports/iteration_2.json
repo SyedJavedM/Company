@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 2 focused on the new Emergent-managed Google sign-in feature plus JWT auth regressions. Backend: 92/92 pytest passed (81 existing regression + 11 new auth tests in tests/test_google_auth.py covering /api/auth/me via session_token cookie, Bearer session token, expired/invalid session 401, admin RBAC via session, POST /api/auth/google/session invalid id -> 401 + 422 validation, /api/auth/logout deleting the user_sessions doc, JWT admin login regression, OWNER_EMAIL config). Frontend e2e (Playwright, preview URL): Google button present on /login and /register with divider, redirect URL exactly https://auth.emergentagent.com/?redirect=<encoded own origin + '/'> with no hardcoded fallback, AuthCallback renders synchronously on /#session_id=... (no homepage flash) and fails gracefully to /login with 'Google sign-in failed' toast, no /auth/me 401 race during callback (only the expected 401 from the invalid session exchange), mongosh-created session cookie injection keeps user authenticated (/api/auth/me 200 with correct user), logout returns {ok:true} and subsequent /api/auth/me is 401, admin JWT login lands on /admin dashboard, student email registration succeeds and lands logged in on home. No blocking defects found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/logout", "issue": "Only deletes the session when the session_token cookie is present; a client authenticating via 'Authorization: Bearer <session_token>' (a path get_current_user explicitly supports) gets {ok:true} while the session row survives in user_sessions. Consider also revoking a Bearer session token."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Global header (after Google/email sign-in)", "issues": ["Header shows no signed-in indicator (no avatar/name/logout) for authenticated students, so a Google-signed-in student has no visible confirmation or way to log out from the public site; only /admin has a Logout item."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_google_auth.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Optional: revoke session in POST /api/auth/logout when the session token arrives via Authorization: Bearer (currently cookie-only).",
+    "Optional UX: surface signed-in user (avatar/name + logout) in the public header for Google/student sessions.",
+    "Cleanup only: src/pages/Admin.jsx eslint react-hooks/exhaustive-deps warnings at lines 165 and 257 (missing 'load' dependency) still show in the dev overlay warnings."
+  ],
+  "critical_code_review_comments": [
+    "GoogleSignInButton correctly uses window.location.origin with no fallback; AppRouter's synchronous location.hash check and AuthContext's skip of /auth/me when hash contains session_id together eliminate the callback race - verified in browser.",
+    "_user_from_session_token handles both tz-aware and naive expires_at and projects out _id/password; users lookup matches on user_id OR id which is compatible with both google-created and JWT-created users.",
+    "Transient dev-server compile error ([eslint] src/App.js 78:6 Adjacent JSX elements) was observed once during the first run at 07:47 - it was a mid-edit hot-reload state; the file on disk is valid and webpack recompiled cleanly afterwards. No fix needed, but note that the CRA error overlay iframe blocks all clicks while present."
+  ],
+  "updated_files": ["/app/backend/tests/test_google_auth.py"],
+  "success_rate": {"backend": "100% (92/92)", "frontend": "100% of tested auth flows"},
+  "seed_data_creation": "Created temporary google-style users + user_sessions rows in codevora_db via mongosh (test.user.*@example.com / test_session_*) and one TEST_qa_*@example.com student via the /register UI. All cleaned up after testing (3 test users, 1 session, 10 TEST_ users deleted; user_sessions now empty).",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "Admin JWT admin@codevora.com / Admin@Codevora2026 works. Real Google OAuth round-trip NOT testable (needs real Google account javedjunaid357@gmail.com); owner->admin mapping verified by code inspection of google_session() (OWNER_EMAIL match sets role=admin on both insert and update paths) and OWNER_EMAIL value asserted in test_google_auth.py.",
+  "context_for_next_testing_agent": "Run `cd /app/backend && python -m pytest tests/ -q` -> 92 tests. tests/test_google_auth.py seeds/cleans its own google users+sessions via mongosh on codevora_db. Iteration-1 functional suite untouched and still green. Not retested this round: full iteration-1 UI surface (resource pages, leads forms, certificate verify) beyond auth pages.",
+  "rca_of_the_issue": "No functional defect reproduced. The only real gap is logout scope: server.py logout() reads only request.cookies['session_token'], so a Bearer-session client cannot revoke its session."
+}

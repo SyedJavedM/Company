@@ -1,0 +1,204 @@
+{
+  "theme_strategy": "hybrid_light_primary",
+  "brand": {
+    "name": "Codevora",
+    "domain": "EdTech & IT Services (B2C & B2B)",
+    "vibe": "Editorial Tech. Premium, credible, structured, yet warm and human. It avoids 'childish edtech' and 'soulless corporate AI'. High contrast, generous negative space, intentional typography."
+  },
+  "typography": {
+    "strategy": "The 'Old Money Tech' variant. A structural but character-rich sans-serif for headings, and a highly legible, technical sans-serif for body copy.",
+    "fonts": {
+      "headings": {
+        "family": "Cabinet Grotesk",
+        "fallback": "Clash Display, system-ui",
+        "weights": ["Medium", "Bold", "Extrabold"],
+        "usage_rules": "Never center-align headings unless visually justified. Apply 'tracking-tight' to all H1 and H2. No generic weights; use Bold/Extrabold for H1, Medium for H2."
+      },
+      "body": {
+        "family": "IBM Plex Sans",
+        "fallback": "Inter, sans-serif",
+        "weights": ["Regular", "Medium"],
+        "usage_rules": "Use tracking-normal. Leading must be relaxed (leading-relaxed) for readability in course details and blogs."
+      },
+      "mono": {
+        "family": "JetBrains Mono",
+        "fallback": "monospace",
+        "usage_rules": "Use for Certificate IDs, code snippets, pricing tiers, and small technical metadata (e.g., duration, mode)."
+      }
+    },
+    "hierarchy": {
+      "h1": "text-5xl md:text-6xl tracking-tighter font-extrabold leading-none",
+      "h2": "text-3xl md:text-4xl tracking-tight font-bold",
+      "h3": "text-xl md:text-2xl font-bold",
+      "body": "text-base md:text-lg text-stone-600",
+      "overline": "text-xs font-mono uppercase tracking-[0.2em] text-orange-600 font-bold"
+    }
+  },
+  "colors": {
+    "archetype": "ARCHETYPE 4 (SWISS & HIGH-CONTRAST) with ARCHETYPE 1 (EARTHY) accents. Color is used for function and highlight, not decoration.",
+    "palette": {
+      "background": {
+        "primary": "#F9F9F7",
+        "secondary": "#FFFFFF",
+        "dark_mode_primary": "#0A0A0A",
+        "dark_mode_secondary": "#141414"
+      },
+      "text": {
+        "primary": "#0C0C0C",
+        "secondary": "#4A4A46",
+        "inverse": "#F9F9F7"
+      },
+      "brand": {
+        "primary": "#E85D04",
+        "primary_hover": "#D9480F",
+        "secondary": "#2B2B2B"
+      },
+      "ui": {
+        "border": "#E5E5DF",
+        "dark_border": "#262626",
+        "success": "#22C55E",
+        "error": "#EF4444"
+      }
+    },
+    "rules": [
+      "FORBIDDEN: Pure White (#FFFFFF) as the main page background. Use the off-white 'Bone' (#F9F9F7) to feel premium.",
+      "FORBIDDEN: Purple/Violet gradients, EdTech standard Blue, 'Vibrating' Lime.",
+      "FORBIDDEN: Flat blanket overlays on images. Use gradient overlays for contrast or semi-transparent glass.",
+      "Interactive states: Hover must darken the background color slightly. Focus states must use ring-2 ring-orange-500 ring-offset-2."
+    ]
+  },
+  "visual_enhancers": {
+    "surfaces": {
+      "marketing_cards": "Flat background (bg-white), 1px subtle border (border-stone-200), no shadow by default. Hover: -translate-y-1, shadow-xl, border-stone-300.",
+      "admin_dashboard": "Neo-Brutalist utility. Flat colors, sharp 1px borders, density.",
+      "glassmorphism": "Used ONLY for sticky header. backdrop-blur-xl bg-white/70 border-b border-white/20. No muddy gray glass."
+    },
+    "borders_and_radius": {
+      "buttons": "rounded-full (pill-shaped) for primary actions to contrast the structural typography.",
+      "cards": "rounded-2xl for course/internship marketing cards. rounded-none or rounded-md for admin dashboard.",
+      "images": "rounded-2xl with overflow-hidden."
+    }
+  },
+  "layouts": {
+    "spacing_system": "Generous Spacing Philosophy. Use p-8, p-12, p-16 for section padding. Marketing page sections must have at least py-24.",
+    "grids": {
+      "bento_marketing": "Use asymmetric bento grids for 'Technology' and 'Services' showcases. e.g. grid-cols-1 md:grid-cols-12 gap-6, where items span 8, 4, or 6 columns.",
+      "catalog": "Internship/Course grids: grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8.",
+      "dashboard": "Tight grid: grid-cols-1 md:grid-cols-4 gap-4 with h-full stretch."
+    },
+    "alignment": "Left-align dense text, forms, and course metadata. Center-align only for short, punchy marketing hero headlines."
+  },
+  "motion": {
+    "philosophy": "Purposeful, not distracting. Avoid 'excessive animations'.",
+    "interactions": "Hover states on all cards (transform), button press scale (active:scale-95).",
+    "page_load": "Subtle stagger for lists/grids. y-axis fade-in (translate-y-4 opacity-0 to translate-y-0 opacity-100).",
+    "scroll": "If feasible, implement Lenis for momentum scrolling on the marketing site."
+  },
+  "accessibility": {
+    "contrast": "All text must pass WCAG AA (4.5:1 for normal, 3:1 for large).",
+    "interactive_elements": "MUST include 'data-testid' attribute using kebab-case role-based naming (e.g., data-testid='apply-internship-button').",
+    "focus": "Visible focus rings on all inputs and buttons.",
+    "forms": "Use explicit labels, clear error states with red text + borders."
+  },
+  "media": {
+    "image_treatment": "Images should feel raw and professional, not heavily filtered. Max height 80vh on mobile to prevent blocking scroll.",
+    "overlays": "When text sits on an image, use bg-gradient-to-t from-black/80 via-black/40 to-transparent."
+  },
+  "image_urls": {
+    "logo": [
+      {
+        "url": "https://images.unsplash.com/photo-1638864616270-64041b699a50?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwZ2VvbWV0cmljJTIwbG9nb3xlbnwwfHx8fDE3ODgxNTc0MzV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Minimalist geometric shapes, use as placeholder for Codevora logo",
+        "category": "brand"
+      }
+    ],
+    "hero_and_about": [
+      {
+        "url": "https://images.unsplash.com/photo-1663507898277-e4f94adc9333?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2ODl8MHwxfHNlYXJjaHwzfHxkZXZlbG9wZXIlMjB0ZWFtJTIwbW9kZXJufGVufDB8fHx8MTc4ODE1NzQyOXww&ixlib=rb-4.1.0&q=85",
+        "description": "Man talking to a group of developers, casual office",
+        "category": "team_collaboration"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1514996937319-344454492b37?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2ODl8MHwxfHNlYXJjaHwyfHxkZXZlbG9wZXIlMjB0ZWFtJTIwbW9kZXJufGVufDB8fHx8MTc4ODE1NzQyOXww&ixlib=rb-4.1.0&q=85",
+        "description": "Two men working on computers",
+        "category": "technical_work"
+      }
+    ],
+    "learn_and_internships": [
+      {
+        "url": "https://images.unsplash.com/photo-1531482615713-2afd69097998?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzV8MHwxfHNlYXJjaHwyfHxzdHVkZW50cyUyMGNvZGluZyUyMGxhcHRvcHxlbnwwfHx8fDE3ODgxNTc0Mjl8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Woman and man sitting in front of monitor coding",
+        "category": "students_learning"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1632910121591-29e2484c0259?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzV8MHwxfHNlYXJjaHwzfHxzdHVkZW50cyUyMGNvZGluZyUyMGxhcHRvcHxlbnwwfHx8fDE3ODgxNTc0Mjl8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Two men working on computers in office",
+        "category": "internship_environment"
+      }
+    ],
+    "services_and_tech": [
+      {
+        "url": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MjJ8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMGRhdGElMjB2aXN1YWxpemF0aW9ufGVufDB8fHx8MTc4ODE1NzQyOHww&ixlib=rb-4.1.0&q=85",
+        "description": "Performance analytics graphs on screen",
+        "category": "data_analytics_ai"
+      },
+      {
+        "url": "https://images.pexels.com/photos/10325707/pexels-photo-10325707.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Orange lines and dots abstract network",
+        "category": "ai_ml_abstract"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1744868562210-fffb7fa882d9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODB8MHwxfHNlYXJjaHwxfHxjbG91ZCUyMHNlcnZlciUyMHJvb218ZW58MHx8fHwxNzg4MTU3NDI5fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Yellow and green cables in server room",
+        "category": "cloud_computing"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1510915228340-29c85a43dcfe?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzN8MHwxfHNlYXJjaHwyfHxjeWJlcnNlY3VyaXR5JTIwdGVjaG5vbG9neXxlbnwwfHx8fDE3ODgxNTc0MzV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Person using laptop computer in dark environment",
+        "category": "cybersecurity"
+      }
+    ],
+    "b2b_and_events": [
+      {
+        "url": "https://images.unsplash.com/photo-1521791136064-7986c2920216?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHwxfHxidXNpbmVzcyUyMGhhbmRzaGFrZSUyMGNvcnBvcmF0ZXxlbnwwfHx8fDE3ODgxNTc0MzV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Two people shaking hands",
+        "category": "institutions_partnerships"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1626125345510-4603468eedfb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwyfHxzcGVha2VyJTIwc3RhZ2UlMjB3b3Jrc2hvcHxlbnwwfHx8fDE3ODgxNTc0MzV8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Audience watching a speaker",
+        "category": "webinars_workshops"
+      }
+    ]
+  },
+  "component_instructions": {
+    "icons": {
+      "library": "lucide-react",
+      "instruction": "Use lucide-react (already installed). Use standard icons that convey literal meaning (e.g., Code for dev, Shield for security)."
+    },
+    "buttons": {
+      "primary": "Pill shaped (rounded-full), bg-[#E85D04] text-white, hover:bg-[#D9480F] transition-colors. Include data-testid.",
+      "secondary": "Pill shaped, bg-stone-200 text-stone-900 hover:bg-stone-300 transition-colors."
+    },
+    "cards": {
+      "learn_card": "Includes Image (top), Tech Stack pills (mono font, small), Title, Duration/Mode, and 'Apply Now' CTA button. Must have border-stone-200.",
+      "service_card": "Icon-led (top left), large Title, short descriptive body, 'Explore' link. Use hover:shadow-lg and slight -translate-y-1."
+    },
+    "header": {
+      "style": "Sticky top-0 z-50. Glassmorphism effect: backdrop-blur-xl bg-[#F9F9F7]/80 border-b border-stone-200.",
+      "nav": "Desktop: Links visible. Mobile: Hamburger menu. Primary CTA 'Verify Certificate' or 'Login' on the right."
+    },
+    "forms": {
+      "components": "Use Shadcn/UI for Input, Select, Textarea. Must wrap with proper label.",
+      "style": "Inputs should have rounded-lg, focus:ring-2 focus:ring-[#E85D04] border-stone-300."
+    }
+  },
+  "universal_guidelines": [
+    "CREATE NOT JUST UI, BUT AN EXPERIENCE: The design should feel premium. Avoid default AI outputs (generic center text, simplistic gradients).",
+    "NO PLACEHOLDER TEXT OR IMAGES: Use the provided Unsplash URLs. If missing, fetch more, but do not use dummyimage.com.",
+    "DATA-TESTID IS MANDATORY: Every button, link, and form input MUST have a data-testid attribute for QA automation.",
+    "NO UNIVERSAL TRANSITIONS: Never use 'transition-all'. Always use specific transitions like 'transition-colors' or 'transition-transform'.",
+    "DO NOT CENTER EVERYTHING: Readability requires left-alignment for body text and long descriptions.",
+    "SHADCN USAGE: Use pure HTML/Tailwind for Marketing layout structuring. Use Shadcn components for Interactive logic (Forms, Dialogs, Dropdowns)."
+  ]
+}

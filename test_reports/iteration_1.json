@@ -1,0 +1,66 @@
+{
+  "summary": "Full-stack review of Codevora (React + FastAPI + MongoDB). Backend: created pytest suite (81 tests) covering auth/JWT, all public list+detail endpoints, filters, stats, search, certificate verify, every lead/registration endpoint (with admin-side persistence verification), admin authz (401/403), full admin CRUD lifecycle (create -> public visibility -> update -> unpublish -> delete -> 404), certificate issue/verify/revoke, announcement update+public read, student register. 81/81 pass. Frontend: Playwright coverage of homepage, header dropdowns (Learn/Technology/Services), mobile menu, global search, internship catalog+detail+apply, course enroll, /verify (valid + invalid), contact/start-project/institutions/corporate forms, services & technology & blog lists/details, FAQ, legal routes, 404, and the complete admin panel (login incl. invalid creds, dashboard stats, internship create/edit/delete with public propagation, leads tabs + status persistence, certificate issue + public verify, announcement update reflected on homepage, logout + route protection). All core flows work. 4 defects found (1 fixed in-scope), plus design/content gaps.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/services", "issue": "sorted by 'order' DESCENDING (_list_pub default sort -1), so /services and homepage service cards render reverse order — 'IT Consulting' (order 9) appears first instead of 'Software Development' (order 1). Use ascending sort for 'order' keys."},
+      {"endpoint": "GET /api/verify/{cert_id}", "issue": "Revoked certificates still return HTTP 200 with full payload, so the public /verify page shows a green 'Verified Certificate' banner for a revoked cert (only the small Status field says 'revoked'). Return 410/404 or an explicit revoked flag the UI can render as invalid."},
+      {"endpoint": "POST /api/admin/resources/{resource}", "issue": "slugify() strips underscores instead of converting them to hyphens ('TEST_QA Internship' -> 'testqa-internship'). Move '_' into the separator regex."},
+      {"endpoint": "DELETE /api/admin/certificates/{id}", "issue": "Only soft-revokes; there is no hard-delete, so test/mistaken certificates cannot be removed. Also no UI control calls this endpoint (see frontend issue)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminCertificates (Admin.jsx)", "issue": "FIXED BY TESTER: `React.useEffect(load, [])` passed an async function to useEffect, so React received a Promise as the cleanup value -> uncaught 'destroy is not a function' pageerror and the /admin/certificates page never rendered its form/table. Changed to `React.useEffect(() => { load(); }, [])`. Please keep this pattern.", "selector": "[data-testid=\"cert-field-student_name\"]", "priority": "HIGH"},
+      {"component": "Footer", "issue": "'Student Login' links to /login, which is not a declared route in App.js -> lands on the 404 page. Either add a student login/register page (POST /api/auth/register + /api/auth/login already exist) or remove the link.", "selector": "[data-testid=\"footer-link-student-login\"]", "priority": "HIGH"},
+      {"component": "AdminCertificates table", "issue": "No revoke/delete action button per certificate row even though DELETE /api/admin/certificates/{id} exists — admin cannot revoke a certificate from the UI.", "selector": "[data-testid^=\"cert-row-\"]", "priority": "MEDIUM"},
+      {"component": "ResourceEditor (Admin.jsx RESOURCE_SCHEMA)", "issue": "Schema only exposes scalar fields. Array content used by public detail pages (objectives, technologies, projects, modules, curriculum, agenda, outcomes, capabilities, process, tags) cannot be created/edited from admin, so any admin-created internship/course renders a detail page missing all those sections. Verified: admin-created 'QA Automation Internship' detail page had no Learning Outcomes/Technologies/Projects.", "selector": "[data-testid=\"admin-editor-save\"]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Admin announcement editor", "issue": "The message input is empty until GET /admin/announcement resolves and there is no loading/disabled state; saving during that window persists an empty announcement message (reproduced during testing — announcement bar text was wiped; restored manually). Disable the form or show a skeleton until the fetch completes.", "affected_selectors": ["[data-testid=\"announcement-message\"]", "[data-testid=\"announcement-save\"]"]},
+      {"flow": "Public data fetches", "issue": "ServicesList, TechnologyList, FAQPage, AdminDashboard and AdminResource use .then() with no .catch() and no error/empty UI state — an API failure leaves a permanent 'Loading...' or blank grid plus an unhandled promise rejection.", "affected_selectors": ["[data-testid^=\"service-card-\"]", "[data-testid^=\"tech-card-\"]", "[data-testid^=\"faq-\"]"]}
+    ],
+    "design_issues": [
+      {"screen": "Footer (all pages)", "issues": ["Unreplaced placeholders shipped to production copy: '+91 [PHONE NUMBER]' and '[REGISTERED ADDRESS]'"]},
+      {"screen": "/start-project, /institutions, /corporate-training", "issues": ["Native browser <select> pickers used instead of the available shadcn Select component — inconsistent with the premium visual language", "'Preferred Date' on /institutions is a free-text input; should use the shadcn Calendar/date picker"]},
+      {"screen": "/services and homepage services strip", "issues": ["Card order is reversed (IT Consulting first) because of the backend descending sort", "Cover images are lazy-loaded with no aspect-ratio placeholder styling, so cards paint as tall empty boxes on first render"]},
+      {"screen": "Admin lists", "issues": ["No loading skeleton and no pagination; tables render '0 rows' briefly before data arrives", "Delete uses native window.confirm rather than a styled dialog"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/cleanup_test_data.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Add a /login (student) route or remove the footer 'Student Login' link — currently 404s",
+    "Sort services (and any 'order'-keyed collection) ascending in _list_pub",
+    "Make /verify treat revoked certificates as NOT verified (backend response + UI banner)",
+    "Expose array/list fields (objectives, technologies, projects, modules, curriculum, agenda, capabilities, tags) in the admin ResourceEditor",
+    "Add a revoke action to the admin certificates table",
+    "Guard the admin announcement form until GET /admin/announcement resolves (empty save wipes the live banner)",
+    "Add .catch()/error+empty states to all frontend data fetches",
+    "Replace footer placeholders '[PHONE NUMBER]' / '[REGISTERED ADDRESS]' with real details",
+    "Fix slugify to convert underscores to hyphens"
+  ],
+  "critical_code_review_comments": [
+    "Never pass an async function directly to React.useEffect (AdminCertificates bug) — it returns a Promise that React treats as the cleanup function and throws 'destroy is not a function', crashing the page.",
+    "server.py is 690 lines with ~120 lines of inline seed literals; move seed_data() into backend/seed.py and split routers (public/leads/admin) for maintainability.",
+    "@app.on_event('startup'/'shutdown') is deprecated in current FastAPI; migrate to the lifespan context manager.",
+    "POST/PUT /api/admin/resources/{resource} accepts arbitrary payloads (ResourcePayload extra='allow') with no per-resource validation — an admin typo can silently create documents with wrong field names that public pages then fail to render.",
+    "admin_update() does a blind $set of the whole payload; a partial payload from any future client will not clear omitted fields and can desynchronise 'published'. Consider PATCH semantics or explicit models.",
+    "No uniqueness constraint/index on slug — two documents can share a slug and the public detail route will silently serve whichever Mongo returns first."
+  ],
+  "updated_files": [
+    "/app/frontend/src/pages/Admin.jsx (useEffect(load, []) -> useEffect(() => { load(); }, []) in AdminCertificates)",
+    "/app/backend/tests/backend_test.py (new)",
+    "/app/backend/tests/cleanup_test_data.py (new)"
+  ],
+  "success_rate": {"backend": "100% (81/81 pytest)", "frontend": "~92% (all core flows pass; 1 crash fixed, 1 broken footer link, 2 content/CRUD gaps)"},
+  "seed_data_creation": "No new seed data retained. Test leads (TEST_/QA prefixed applications, contact, project, institution, corporate) were created during testing and deleted via /app/backend/tests/cleanup_test_data.py. Note: 4 QA-issued certificates (CDVR-2026-DD5EA083, -2530A3C7, -D0139C80, -B381336A) remain in the certificates collection because the API offers no hard delete; three are status=revoked, CDVR-2026-B381336A is still 'issued'. The seeded announcement was accidentally blanked during UI testing and has been restored to 'Applications Open — AI & Machine Learning Internship. Limited seats.' with link /internships.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "admin@codevora.com / Admin@Codevora2026 (from /app/memory/test_credentials.md) — valid, admin login and JWT-protected admin APIs work. Demo certificate CDVR-2026-DEMO0001 verifies successfully.",
+  "context_for_next_testing_agent": "Run `pytest /app/backend/tests/backend_test.py` (pytest.ini already sets -n 2 --dist loadscope) — 81 tests, all passing as of this iteration. Use /app/backend/tests/cleanup_test_data.py after UI form testing to purge TEST_/QA leads. Internship slugs are title-slugified (e.g. ai-machine-learning-internship) — the slug 'tech-learning-hub-108' mentioned in the original request does not exist (that is the host name). Frontend testids verified: apply-*, submit-success, verify-cert-input/submit/result/error, contact|project|institution|corporate-{field}/-submit/-success, admin-login-*, admin-new-btn, admin-field-*, admin-editor-save, admin-row-/admin-edit-/admin-delete-{id}, lead-status-{id}, cert-field-*, cert-issue-btn, announcement-message/save. Retest priority after fixes: /login route, services ordering, revoked-certificate verification behaviour, admin array-field editing, announcement empty-save guard.",
+  "rca_of_the_issue": "1) /admin/certificates blank page: `React.useEffect(load, [])` in AdminCertificates passed an async function whose Promise React interpreted as a cleanup function, throwing 'destroy is not a function' during effect teardown and unmounting the subtree — fixed by wrapping in a sync arrow. 2) Footer 'Student Login' 404: Footer.jsx links to /login but App.js declares no such route and no student auth UI exists. 3) Reversed services order: _list_pub() always sorts descending (-1), which is correct for created_at but wrong for the numeric 'order' key. 4) Revoked cert shows as verified: GET /api/verify returns 200 for any existing certificate regardless of status, and VerifyPage renders the green 'Verified Certificate' header whenever a result is returned."
+}

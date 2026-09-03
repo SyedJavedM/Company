@@ -1,0 +1,43 @@
+{
+  "summary": "Focused retest of iteration-4 auth hardening fixes + regression. ALL THREE PREVIOUSLY REPORTED ISSUES VERIFIED FIXED. (1) SILENT REFRESH: logged in via UI as owner, corrupted the access_token cookie (kept refresh_token), removed localStorage 'codevora_token', reloaded / — network trace shows GET /auth/me 401 -> POST /auth/refresh 200 -> GET /auth/me 200, header-user-menu remained visible ('Codevora Admin'), localStorage token restored; /auth/refresh Set-Cookie for a new access_token confirmed via curl (HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=900). (2) REGISTER PASSWORD POLICY: API returns 422 for '123' and 7-char passwords, 200 for 8-char; no user row created on 422; UI /register shows an error toast and does not sign the user in. (3) LOCKOUT: 5x401 then 429 via localhost:8001; after setting locked_until to the past the next failure returns 401 with count reset to 1 (fresh window, no instant re-lock), and a further failure gives count=2/401. X-Forwarded-For first hop is used — distinct XFF values create distinct login_attempts identifiers ('203.0.113.10:email', '203.0.113.20:email'), and a lockout on one IP does not lock another IP; real external traffic through the ingress now records the true client IP (observed 34.16.56.64:...). TTL indexes confirmed: login_attempts.ttl_at expireAfterSeconds=0, password_reset_tokens.created_dt expireAfterSeconds=7200 (and forgot-password writes created_dt). Added /app/backend/tests/test_auth_hardening.py (9 tests). Full suite: 126 passed / 126 (117 previous + 9 new), 0 failures. Regression spot-checks all green: owner login (httpOnly access+refresh cookies), /auth/me via cookie only (localStorage cleared), /auth/refresh, logout clears both cookies and UI returns to signed-out, invalid login 401 + toast, admin dashboard renders real stats, Google OAuth session path via mongosh (cookie /me 200, Bearer /me 200, logout 200, /me 401 after; no _id leaked), bcrypt hashes $2b$12$, seed_admin idempotent and re-hashes when ADMIN_PASSWORD changes. All test data cleaned; DB back to the 2 admin accounts, login_attempts and password_reset_tokens empty; owner login with Admin@Codevora2026 verified 200 after cleanup.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "CORS config (server.py:895)", "issue": "allow_origins defaults to '*' while allow_credentials=True. Works today only because Starlette echoes the origin for credentialed requests and frontend/backend share the host. Set CORS_ORIGINS explicitly for production hardening."},
+      {"endpoint": "POST /api/auth/login", "issue": "Cosmetic: 'locked_until' is still written on every failure (count < 5 too), so the field really means 'window end' rather than 'locked until'. Behaviour is correct (sliding 15-min window + reset), but the name/semantics are misleading and ttl_at is refreshed on each failure."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Anonymous page load", "issue": "For signed-out visitors every page load fires GET /api/auth/me -> 401 -> POST /api/auth/refresh -> 401 (both duplicated by React StrictMode double-mount), i.e. 4 wasted auth requests + console 401 noise. Consider skipping bootstrap/refresh when no auth hint exists (e.g. a non-httpOnly 'has_session' flag or stored token).", "affected_selectors": []}
+    ],
+    "design_issues": [
+      {"screen": "/register password field", "issues": ["No client-side minLength=8 or helper text under Password*, so short passwords only fail after a server round-trip", "Error toast shows the raw Pydantic message 'String should have at least 8 characters' instead of user-facing copy like 'Password must be at least 8 characters'"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_auth_hardening.py",
+    "/app/backend/tests/test_email_auth.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Optional polish: add minLength=8 + helper text on the /register password input and map 422 validation messages to friendly copy",
+    "Optional: avoid the /auth/me + /auth/refresh 401 pair on anonymous loads (and the StrictMode duplicate calls)",
+    "Optional hardening: set CORS_ORIGINS explicitly instead of '*' with allow_credentials=True",
+    "server.py is 901 lines (> 700 guideline) — split auth/admin/public routers into modules"
+  ],
+  "critical_code_review_comments": [
+    "api.js NO_REFRESH_PATHS now correctly excludes only /auth/refresh|login|register|logout|google — /auth/me refreshes as intended (verified in browser).",
+    "login() window-reset uses delete_one on the attempts row when locked_until has elapsed — correct and simple; combined with the ttl_at TTL index stale rows self-expire.",
+    "X-Forwarded-For first hop is trusted without validating a trusted-proxy list; acceptable behind the fixed k8s ingress, but a client can spoof XFF to bypass the per-IP lockout. Consider an additional per-account counter with a softer policy if abuse matters."
+  ],
+  "updated_files": ["/app/backend/tests/test_auth_hardening.py (new, 9 tests)"],
+  "success_rate": {"backend": "100% (126/126 pytest)", "frontend": "100% (silent refresh, register policy, cookie-only auth, logout, invalid login, admin dashboard all pass)"},
+  "seed_data_creation": "Temporary data created and deleted: test_hard*/test_uishort_*/test_uigood_* users, test.user.* google user + test_session_* session, login_attempts rows for test_lockreset@example.com and test_xff@example.com. Final DB: only admin@codevora.com and javedjunaid357@gmail.com; login_attempts and password_reset_tokens empty; owner password unchanged (login 200).",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "Owner admin javedjunaid357@gmail.com / Admin@Codevora2026 (verified 200, role=admin). Legacy admin admin@codevora.com / Admin@Codevora2026.",
+  "context_for_next_testing_agent": "Run `cd /app/backend && python -m pytest tests/ -q` — expect 126 passed. Lockout/XFF tests must hit http://localhost:8001. Frontend auth testids live in /app/frontend/src/pages/Auth.jsx: student-login-email/password/submit, student-register-name/email/password/submit; header uses header-user-menu, header-user-name, header-logout-btn, header-admin-link (note: /admin has its own sidebar Logout, header testids are not present there). Playwright caveat: cookies set by the server carry the 'Partitioned' attribute, so a manually injected unpartitioned access_token cookie stays visible in context.cookies() after a refresh — assert on the POST /auth/refresh request + Set-Cookie via curl instead of comparing cookie values.",
+  "rca_of_the_issue": "No open defects. Prior RCA (api.js excluding all '/auth/' paths from the 401 refresh retry) is resolved: NO_REFRESH_PATHS now lists only the auth endpoints that must not be retried, so the /auth/me bootstrap triggers POST /auth/refresh and the session survives access-token expiry."
+}

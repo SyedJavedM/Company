@@ -1,0 +1,68 @@
+{
+  "summary": "Iteration 6 REFACTOR REGRESSION pass (backend helper extraction, localStorage removal / cookie-only auth, useCallback deps, Home/Header/ResourcePages/StaticPages component splits). Backend: full pytest suite 149/149 PASSED on a fresh upload-rate-limit window (/app/test_reports/pytest/pytest_results_it6.xml). Auth verified via curl: login 200 + httpOnly access_token/refresh_token + non-httpOnly has_session hint (Secure; SameSite=None; Partitioned via ingress), /auth/me via cookie 200, /auth/refresh 200 and rotates access_token, logout 200 emits Max-Age=0 deletion for all 4 cookies, bcrypt hash prefix $2b$12$ confirmed, brute-force 429 covered by passing tests. Frontend Playwright (desktop 1920x1080 + mobile 390x844, zero console errors across all runs): (1) admin login -> /admin dashboard stats render, PAGE REFRESH KEEPS SESSION (cookie-only bootstrap works), localStorage contains only the posthog key (no tokens), logout clears access_token/refresh_token/has_session in the browser and /admin then redirects to /admin/login; (2) student register -> header-user-menu, refresh persists, header-logout-btn clears cookies, re-login works; (3) Header after split: announcement bar, nav-learn dropdown (14 links), global search submit returns results on / AND on /courses (remount-by-pathname OK), search result navigates, mobile-menu-btn opens full menu; (4) Home after section extraction: hero CTAs navigate, pillar CTAs, value strip, internships/services/blog/tech marquee all render from DB; (5) ResourceDetail after extraction: objectives/technologies/projects + sidebar meta render, apply form with resume upload -> POST /uploads 200 + apply 200 + submit-success, free course enroll -> enroll 200 + submit-success, paid/free CTA text logic intact ('Enroll Now'/'Apply Now'); (6) start-project after FormField extraction: all fields + selects + project-attachment file input -> /uploads 200 + /project-inquiry 200 + project-success with reference id; (7) Admin after useCallback changes: internships CREATE(POST 200)->EDIT(PUT 200, persisted after reload)->DELETE(DELETE 200, row gone) round-trip, leads 5 tabs + status PATCH 200 persisted after reload, certificates issue form + rows, announcement guarded save POST 200 (value restored), /admin/payments shows Razorpay-not-configured notice; no repeated-fetch loop observed; (8) Google OAuth seam: mongosh-created session_token authenticates /api/auth/me via cookie AND Bearer, injected cookie renders header-user-menu with the Google user name; /#session_id=invalid -> POST /auth/google/session 401 -> redirect to /login. Razorpay checkout intentionally not tested. All test data cleaned up; owner login still 200 after cleanup.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "POST /api/uploads",
+        "issue": "UPLOAD_RATE_LIMIT = 20/hour/IP is too tight and is charged BEFORE validation. Consequence 1: running the pytest suite twice inside one hour makes test_storage_uploads.py fail with 429 (I reproduced 2 failures: TestFileAccessControl::test_other_non_admin_user_forbidden and ::test_bearer_token_auth_works; both pass after a backend restart resets the in-memory window). Consequence 2: real students behind one college/NAT egress IP share the 20/hour budget, so lead capture with a resume silently dies for the 21st applicant. Also rejected uploads (bad ext / oversize) consume quota, and _upload_windows is in-process memory so the limit is neither durable nor multi-worker safe."
+      },
+      {
+        "endpoint": "POST /api/auth/logout",
+        "issue": "response.delete_cookie(...) is called without secure=True/samesite='none'/httponly=True, so the deletion Set-Cookie attributes do not mirror how the cookies were set. Browsers still delete them (verified in Playwright: cookie jar empty after logout), but strict/partitioned-cookie clients and non-browser clients do not (curl keeps access_token/refresh_token and /auth/me still returns 200 with the stale jar). Pass the same attributes to delete_cookie for correctness."
+      },
+      {
+        "endpoint": "GET /api/files/{path}",
+        "issue": "Still open from iteration 5: any storage exception collapses into 404 'File not found in storage' with no logger.error, so a genuine objstore 5xx is reported to users as 404."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Admin CMS editor modal",
+        "issues": ["Modal heading is pluralised from the collection name: 'New Internships' / edit dialog for a single record. Should be singular ('New Internship')."]
+      },
+      {
+        "screen": "Admin leads + /start-project",
+        "issues": ["Lead status control and Project Type / Budget / Timeline use native browser <select> elements instead of the shadcn Select used elsewhere — inconsistent with the rest of the design system."]
+      }
+    ],
+    "testability_issues": [
+      {
+        "component": "Header DesktopNav / MobileMenu",
+        "issue": "Duplicate data-testid values across nav groups: nav-sub-web-development, nav-sub-data-analytics, nav-sub-cybersecurity and nav-sub-automation each appear twice (once under Technology, once under Services). Playwright strict-mode selectors need .first as a workaround; prefix with the group (nav-tech-sub-* / nav-svc-sub-*)."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_email_auth.py",
+    "/app/backend/tests/test_google_auth.py",
+    "/app/backend/tests/test_auth_hardening.py",
+    "/app/backend/tests/test_storage_uploads.py",
+    "/app/test_reports/pytest/pytest_results_it6.xml"
+  ],
+  "action_items": [
+    "Raise/rework the upload rate limit (e.g. 20/hour is too low for shared NAT egress; only count SUCCESSFUL uploads, and persist the window in Mongo instead of process memory) — also unblocks back-to-back pytest runs.",
+    "Pass secure=True, samesite='none', httponly=True to the four response.delete_cookie calls in POST /api/auth/logout.",
+    "Rename the admin editor modal heading to the singular resource label ('New Internship', not 'New Internships').",
+    "De-duplicate the nav-sub-* data-testid values in Header DesktopNav/MobileMenu.",
+    "Optional/carried over: log objstore exceptions in GET /api/files instead of masking them as 404."
+  ],
+  "critical_code_review_comments": [
+    "The refactor is behaviourally clean: no console errors on any tested route, no fetch loops from the Admin useCallback change, and SearchBar's key={loc.pathname} remount does not break search (verified on / and /courses).",
+    "AuthContext's has_session gate is a good anonymous-noise optimisation, but it hard-couples session bootstrap to a non-httpOnly cookie: if has_session is ever dropped (cookie-partitioning, privacy blockers) while access_token survives, the app renders as logged-out with a valid session. A one-time /auth/me on 'no hint' with a silent 401 swallow would be more robust.",
+    "_check_upload_rate() increments the window before _validate_upload_meta(), so an attacker sending 20 invalid files exhausts an IP's legitimate quota."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (149/149 on a fresh rate-limit window)", "frontend": "100% of tested flows (24 flows across auth, home, header, detail, forms, admin, google seam)"},
+  "seed_data_creation": "Temporary only, all removed: 2 student users (test_it6_*@example.com), 1 google user + user_sessions row (test.user.*), 2 applications + 1 project_inquiry (test_it6_*), 1 internship 'TEST It6 Internship <ts>' (deleted via the UI DELETE round-trip). Owner password untouched (login 200 post-cleanup). Announcement message saved and restored to its original value.",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "/app/memory/test_credentials.md is accurate — owner javedjunaid357@gmail.com / Admin@Codevora2026 works on /admin/login and POST /api/auth/login.",
+  "context_for_next_testing_agent": "Cookie-only auth is confirmed working end-to-end; do NOT look for tokens in localStorage. Correct testids: admin login = admin-login-email/admin-login-password/admin-login-submit; student = student-register-* / student-login-*; header user menu = header-user-menu -> header-logout-btn; global search needs Enter (form submit), filling alone does nothing; admin CMS = admin-new-btn / admin-field-<key> / admin-editor-save / admin-edit-<id> / admin-delete-<id> (delete uses a native confirm dialog, register page.on('dialog')). IMPORTANT: /api/uploads is rate limited to 20/hour/IP in process memory — if upload tests start returning 429, run 'sudo supervisorctl restart backend' to reset the window before re-running pytest, otherwise test_storage_uploads.py fails spuriously. Do not test Razorpay checkout (503 by design).",
+  "rca_of_the_issue": "The only pytest failures in this iteration (2/149) were 429s from POST /api/uploads, not refactor regressions: the suite performs ~20 anonymous uploads and my earlier manual curl/browser uploads shared the same egress IP, exhausting UPLOAD_RATE_LIMIT (20/hour, keyed on X-Forwarded-For, stored in an in-process defaultdict(deque)). After 'supervisorctl restart backend' cleared the window the full suite was 149/149 green. Mitigation: only count successful uploads, raise the ceiling, and persist the counter."
+}

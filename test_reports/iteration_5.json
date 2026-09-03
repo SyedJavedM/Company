@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 5 (Emergent object storage) tested end-to-end. Added 23 new pytest cases in /app/backend/tests/test_storage_uploads.py covering POST /api/uploads validation (ext/MIME/size/empty/missing-field), GET /api/files access-control matrix (anon 401, non-owner non-admin 403, owner 200, admin 200, Bearer-token auth 200, unknown path 404), POST /api/admin/uploads (401 anon, 403 student, 200 png, 400 pdf), GET /api/admin/files (auth-gating, no _id leak, record fields) and DELETE /api/admin/files/{id} (soft delete -> file 404 + removed from list, 404 unknown id, 403 non-admin), plus attachment persistence through /api/internships/{slug}/apply and /api/project-inquiry visible in /api/admin/leads. Full regression: 149/149 pytest green (126 pre-existing + 23 new). Frontend Playwright: internship apply with resume upload -> POST /api/uploads 200 then apply 200 + submit-success, attachment path verified in Mongo; /start-project with project-attachment -> project-success + attachment persisted; admin login -> /admin/leads shows lead-attachment link that downloads the private PDF (200, application/pdf); admin CMS admin-upload-cover_image uploads png, populates cover_image, saves, and the uploaded image renders on public /internships served via /api/files/... (200, image/png); rejected .sh shows error toast and blocks submission, >5MB blocked client-side with no network call. 'Storage initialized' confirmed in backend logs. All test data cleaned up and cover_image restored; owner password unchanged (login 200).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/uploads", "issue": "Endpoint is fully anonymous with no rate limit — an unauthenticated caller can push unlimited 5MB objects into Emergent objstore (storage-cost/abuse vector). Consider IP rate limiting or a per-IP daily quota."},
+      {"endpoint": "POST /api/uploads, /api/admin/uploads", "issue": "Size limit is enforced AFTER `await file.read()` buffers the whole body in memory, so a 1GB POST is fully buffered before the 400. Prefer a Content-Length pre-check and/or chunked read with early abort."},
+      {"endpoint": "GET /api/files/{path}", "issue": "Any storage error is collapsed into 404 'File not found in storage' — a genuine objstore 5xx/timeout is reported to the user as 404 and is not logged. Add logger.error on the exception path."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Admin CMS image upload (ResourceEditor cover_image/photo)", "issue": "AdminImageUpload stores an ABSOLUTE URL (`${API}/files/<path>`, i.e. the preview hostname) into the DB cover_image field. When the app is deployed to a different domain, all CMS-uploaded images 404 because the preview host is baked into the data. Recommend storing the relative path `/api/files/<path>` and resolving with REACT_APP_BACKEND_URL at render time (and/or migrating existing rows).", "affected_selectors": ["[data-testid='admin-upload-cover_image']", "[data-testid='admin-field-cover_image']"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_storage_uploads.py",
+    "/app/backend/tests/cleanup_iteration5.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Store relative /api/files/<path> (not the absolute preview URL) in cover_image/photo from AdminImageUpload to avoid domain-baked broken images after deploy",
+    "Add rate limiting / quota to the anonymous POST /api/uploads endpoint",
+    "Enforce MAX_UPLOAD_BYTES before buffering the full body (Content-Length check or chunked read)",
+    "Log the underlying exception in GET /api/files/{path} instead of silently returning 404 for storage failures"
+  ],
+  "critical_code_review_comments": [
+    "server.py get_object/put_object retry path uses the module-global `storage_key` instead of the value returned by init_storage(force=True) — works today but is fragile and not thread-safe under run_in_threadpool concurrency; use the returned key.",
+    "The 404-triggered force re-init in get_object means every legitimate 'object missing' lookup performs an extra /init round-trip plus a duplicate GET; gate the retry on 401/403 (auth expiry) rather than 404.",
+    "/app/backend/server.py is 1046 lines — split storage/uploads, auth, admin CRUD and leads into separate routers/modules (>700-line guideline).",
+    "ALLOWED_DOC_TYPES relies solely on client-supplied Content-Type + extension; a .pdf-named file with correct MIME can carry arbitrary bytes. Consider magic-byte sniffing for defence in depth."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_storage_uploads.py",
+    "/app/backend/tests/cleanup_iteration5.py"
+  ],
+  "success_rate": {"backend": "100% (149/149 pytest)", "frontend": "100% of tested storage flows (5/5)"},
+  "seed_data_creation": "Temporary only: TEST_ prefixed anon/student uploads, TEST applications and project inquiries, TEST_storage_*/TEST_other_* student accounts, one internship cover_image swap. All removed via /app/backend/tests/cleanup_iteration5.py — db.files now 0 rows, applications/project_inquiries TEST rows deleted, cloud-computing-internship cover_image restored to the original Unsplash URL, owner login re-verified 200.",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "Owner admin javedjunaid357@gmail.com / Admin@Codevora2026 (unchanged, verified 200 after testing). Admin UI login is at /admin with data-testid admin-login-email/admin-login-password/admin-login-submit; the student /login page uses student-login-* testids.",
+  "context_for_next_testing_agent": "Storage suite lives in /app/backend/tests/test_storage_uploads.py (23 tests, module-scoped admin/student sessions, auto-cleans uploaded file ids via DELETE /api/admin/files). Full suite = 149 tests, all green. Frontend selectors verified: apply-file/apply-submit/submit-success (internship detail), project-attachment/project-submit/project-success (/start-project), admin-upload-cover_image/admin-field-cover_image/admin-editor-save (/admin/internships), lead-attachment-<id> (/admin/leads). Playwright set_input_files with {name,mimeType,buffer} dicts works well for these file inputs. Only open items are the absolute-URL cover_image storage and the anon-upload rate limiting/streaming-size notes — none block flows.",
+  "rca_of_the_issue": "No functional defect found in the storage feature. The one portability risk is in /app/frontend/src/pages/Admin.jsx AdminImageUpload (line ~226): `onUploaded(`${API}/files/${r.data.path}`)` persists the fully-qualified preview-host URL into the CMS record, so the stored content depends on the environment it was authored in. Reproduce by uploading a cover image in /admin/internships and inspecting db.internships.cover_image — it contains the preview hostname. Mitigation: persist `/api/files/<path>` and prefix with process.env.REACT_APP_BACKEND_URL when rendering."
+}
